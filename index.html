@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Динамическая карта звёздного неба</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: linear-gradient(135deg, #0a0a1a, #1a1a3a);
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            min-height: 100vh;
+        }
+        .header {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 30px;
+            text-align: center;
+            border-bottom: 3px solid #667eea;
+        }
+        .header h1 { color: #667eea; font-size: 2.5em; margin-bottom: 10px; }
+        .header p { color: #aaa; font-size: 1.1em; }
+        .container { display: flex; gap: 20px; padding: 20px; max-width: 1600px; margin: 0 auto; }
+        .map-panel {
+            flex: 2;
+            background: #000520;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+        .control-panel {
+            background: rgba(30, 35, 70, 0.95);
+            padding: 20px;
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            border-bottom: 2px solid #4a6fa5;
+            align-items: center;
+        }
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            background: #2a2a4a;
+            padding: 10px 20px;
+            border-radius: 10px;
+            border-left: 4px solid #667eea;
+        }
+        .control-group label { color: #aaa; font-size: 14px; font-weight: bold; }
+        .control-group select, .control-group input {
+            background: #1a1a3a;
+            border: 2px solid #4a6fa5;
+            color: white;
+            padding: 8px 15px;
+            border-radius: 8px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .control-group select:hover, .control-group input:hover {
+            border-color: #667eea;
+            box-shadow: 0 0 10px rgba(102, 126, 234, 0.3);
+        }
+        .control-group select:focus, .control-group input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 15px rgba(102, 126, 234, 0.5);
+        }
+        .city-info {
+            background: #1a1a3a;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 13px;
+            color: #aaccff;
+        }
+        .btn {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border: 1px solid rgba(255,255,255,0.1);
+            padding: 10px 25px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4); }
+        .btn:active { transform: translateY(0); }
+        .canvas-container { position: relative; padding: 20px; }
+        #starCanvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            cursor: crosshair;
+            border: 2px solid #4a6fa5;
+            border-radius: 10px;
+            background: #000520;
+            box-shadow: inset 0 0 50px rgba(0,0,0,0.5);
+        }
+        .canvas-overlay {
+            position: absolute;
+            top: 30px;
+            right: 30px;
+            background: rgba(0,0,0,0.7);
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-size: 14px;
+            border-left: 4px solid #667eea;
+            backdrop-filter: blur(5px);
+        }
+        .info-panel {
+            flex: 1;
+            background: #1a1a3a;
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        .card {
+            background: #2a2a4a;
+            border-radius: 12px;
+            padding: 20px;
+            border-left: 5px solid #667eea;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+        .card h2 {
+            color: #667eea;
+            margin-bottom: 15px;
+            font-size: 1.3em;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .city-details { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+        .city-detail-item { background: #1a1a3a; padding: 10px; border-radius: 8px; text-align: center; }
+        .city-detail-label { color: #aaa; font-size: 12px; }
+        .city-detail-value { font-size: 18px; font-weight: bold; color: #aaccff; }
+        .coords-display {
+            background: #1a1a3a;
+            padding: 15px;
+            border-radius: 8px;
+            font-family: monospace;
+            font-size: 16px;
+            min-height: 60px;
+            border: 2px solid #4a6fa5;
+        }
+        .star-display {
+            background: #1a1a3a;
+            padding: 15px;
+            border-radius: 8px;
+            min-height: 100px;
+            border: 2px solid #4a6fa5;
+            line-height: 1.6;
+        }
+        .ai-controls { display: flex; gap: 10px; margin-bottom: 15px; }
+        .ai-controls select {
+            flex: 1;
+            background: #1a1a3a;
+            border: 2px solid #4a6fa5;
+            color: white;
+            padding: 10px;
+            border-radius: 8px;
+        }
+        .ai-explanation {
+            background: linear-gradient(135deg, #667eea20, #764ba220);
+            padding: 15px;
+            border-radius: 8px;
+            min-height: 80px;
+            border-left: 4px solid #667eea;
+            line-height: 1.6;
+        }
+        .astro-links { display: flex; flex-direction: column; gap: 8px; }
+        .astro-links a { color: #aaccff; text-decoration: none; font-size: 14px; transition: color 0.3s; }
+        .astro-links a:hover { color: #667eea; text-decoration: underline; }
+        .quiz-question {
+            background: #1a1a3a;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            min-height: 60px;
+            border-left: 4px solid #667eea;
+            font-size: 16px;
+        }
+        .quiz-input { display: flex; gap: 10px; margin-bottom: 10px; }
+        .quiz-input input {
+            flex: 1;
+            background: #1a1a3a;
+            border: 2px solid #4a6fa5;
+            color: white;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+        .quiz-buttons { display: flex; gap: 10px; margin: 15px 0; }
+        .quiz-buttons button { flex: 1; }
+        .quiz-result {
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            font-weight: bold;
+            margin-top: 15px;
+            animation: fadeIn 0.3s;
+        }
+        .result-correct { background: rgba(76, 175, 80, 0.2); border-left: 4px solid #4CAF50; color: #a5d6a5; }
+        .result-wrong { background: rgba(244, 67, 54, 0.2); border-left: 4px solid #f44336; color: #ffaaaa; }
+        .result-almost { background: rgba(255, 152, 0, 0.2); border-left: 4px solid #ff9800; color: #ffcc80; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        .footer { text-align: center; padding: 20px; color: #aaa; border-top: 1px solid #333; margin-top: 20px; }
+        .mission-card .marina-badge {
+            font-size: 12px;
+            background: #ffaa00;
+            color: #1a1a3a;
+            padding: 2px 8px;
+            border-radius: 10px;
+            margin-left: 8px;
+            vertical-align: middle;
+        }
+        .marina-profile { display: flex; gap: 15px; align-items: flex-start; }
+        .marina-photo { width: 90px; height: 90px; object-fit: cover; border-radius: 10px; border: 2px solid #ffaa00; }
+        .marina-photo-placeholder {
+            width: 90px; height: 90px; border-radius: 10px;
+            border: 2px dashed #ffaa00;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 11px; color: #ffaa00; text-align: center; padding: 5px;
+        }
+        .constellation-count {
+            background: #1a1a3a;
+            border-radius: 8px;
+            padding: 8px 12px;
+            font-size: 13px;
+            color: #aaccff;
+            margin-bottom: 10px;
+            border-left: 3px solid #667eea;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🌌 Динамическая карта звёздного неба</h1>
+        <p>Звёзды и созвездия, видимые из выбранного города в выбранное время</p>
+    </div>
+
+    <div class="container">
+        <!-- Левая панель с картой -->
+        <div class="map-panel">
+            <div class="control-panel">
+                <div class="control-group">
+                    <label>🌍 Город:</label>
+                    <select id="citySelect">
+                        <option value="minsk" data-lat="53.90" data-lon="27.57" data-tz="3">🇧🇾 Минск</option>
+                        <option value="brest" data-lat="52.10" data-lon="23.68" data-tz="3">🇧🇾 Брест</option>
+                        <option value="gomel" data-lat="52.44" data-lon="30.98" data-tz="3">🇧🇾 Гомель</option>
+                        <option value="grodno" data-lat="53.67" data-lon="23.83" data-tz="3">🇧🇾 Гродно</option>
+                        <option value="vitebsk" data-lat="55.19" data-lon="30.20" data-tz="3">🇧🇾 Витебск</option>
+                        <option value="mogilev" data-lat="53.91" data-lon="30.34" data-tz="3">🇧🇾 Могилёв</option>
+                        <option value="moscow" data-lat="55.75" data-lon="37.62" data-tz="3" selected>🇷🇺 Москва</option>
+                        <option value="spb" data-lat="59.93" data-lon="30.32" data-tz="3">🇷🇺 Санкт-Петербург</option>
+                        <option value="kazan" data-lat="55.79" data-lon="49.12" data-tz="3">🇷🇺 Казань</option>
+                        <option value="novosibirsk" data-lat="55.01" data-lon="82.93" data-tz="7">🇷🇺 Новосибирск</option>
+                        <option value="ekaterinburg" data-lat="56.84" data-lon="60.65" data-tz="5">🇷🇺 Екатеринбург</option>
+                        <option value="vladivostok" data-lat="43.12" data-lon="131.89" data-tz="10">🇷🇺 Владивосток</option>
+                        <option value="sochi" data-lat="43.60" data-lon="39.73" data-tz="3">🇷🇺 Сочи</option>
+                        <option value="kaliningrad" data-lat="54.71" data-lon="20.51" data-tz="2">🇷🇺 Калининград</option>
+                        <option value="newyork" data-lat="40.71" data-lon="-74.01" data-tz="-4">🇺🇸 Нью-Йорк</option>
+                        <option value="london" data-lat="51.51" data-lon="-0.13" data-tz="0">🇬🇧 Лондон</option>
+                        <option value="paris" data-lat="48.86" data-lon="2.35" data-tz="1">🇫🇷 Париж</option>
+                        <option value="tokyo" data-lat="35.68" data-lon="139.76" data-tz="9">🇯🇵 Токио</option>
+                        <option value="beijing" data-lat="39.90" data-lon="116.40" data-tz="8">🇨🇳 Пекин</option>
+                        <option value="sydney" data-lat="-33.87" data-lon="151.21" data-tz="11">🇦🇺 Сидней</option>
+                        <option value="rio" data-lat="-22.91" data-lon="-43.20" data-tz="-3">🇧🇷 Рио-де-Жанейро</option>
+                        <option value="capetown" data-lat="-33.92" data-lon="18.42" data-tz="2">🇿🇦 Кейптаун</option>
+                    </select>
+                    <span class="city-info" id="cityCoords">55.75°N, 37.62°E</span>
+                </div>
+
+                <div class="control-group">
+                    <label>🕒 Время:</label>
+                    <input type="datetime-local" id="timeSelect">
+                </div>
+
+                <button class="btn" id="applyCityBtn">🔄 Применить</button>
+                <button class="btn" id="nowBtn">⏱ Сейчас</button>
+                <button class="btn" id="autoDetectBtn">📍 Определить</button>
+            </div>
+
+            <div class="canvas-container">
+                <canvas id="starCanvas" width="1000" height="700"></canvas>
+                <div class="canvas-overlay" id="cityDisplay">
+                    🌍 Москва | 55.75°N, 37.62°E
+                </div>
+            </div>
+        </div>
+
+        <!-- Правая панель -->
+        <div class="info-panel">
+            <!-- Карточка миссии Марины Василевской -->
+            <div class="card mission-card">
+                <h2>🚀 Полет Марины Василевской <span class="marina-badge">первая женщина-космонавт Беларуси</span></h2>
+                <div class="marina-profile">
+                    <img class="marina-photo"
+                         src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAkGBwgHBgkIBwgKCgkLDRYPDQwMDRsUFRAWIB0iIiAdHx8kKDQsJCYxJx8fLT0tMTU3Ojo6Iys/RD84QzQ5OjcBCgoKDQwNGg8PGjclHyU3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3N//AABEIAJQAmAMBIgACEQEDEQH/xAAcAAACAgMBAQAAAAAAAAAAAAAFBgQHAAIDAQj/xAA9EAABAwMCBAMFBgUEAQUAAAABAgMEAAUREiEGMUFREyJhBxRxgZEjMkJSodEVM7HB4TRDYvByFhdTkvH/xAAbAQACAwEBAQAAAAAAAAAAAAADBAIFBgEHAP/EAC4RAAICAQMDAgMIAwAAAAAAAAECAAMRBBIhBTFBUWETIjIGFCNCcYGR8CTB0f/aAAwDAQACEQMRAD8ABsjtXbNcQCN01uDnnzrSmZQGdNVTLTG99nNtgAgHKj6VArIPE6LRMR4DKX0FJLpzvvyANJa28U18+ZadL0VmsvAQZxzNuOJM1d0MSU2Wo7A+wbzssY+/8/0oHCiuTZjUWOEl11WhOo4GfWt7ncZFzmOzJayp1w5x0SOgHoKjNkpGRzHWsk7ZbM9e0tBpoWsYBxLYk3mFwfCt1snSXpb5GHF8ygfmPXGeQ7UoXvjiWbspy1rT7ohJQEuJ/mH85/t6UqzJD0l5TshxbrqsZWs5JA5VyjRnpclqOwgrddVpQkdTRviswwJVL02momyzlvM8W4t54uurLjijqUonJJolFB8Fzb8NHeEuCZFwnPi7NuRmGDoI5Fa+mD2HOrJ4N4Ii2JDz8laZchWUpWpGyEdNu5HOvlpZjzCt1jT6VSByfaUO+dyema0b3VTP7SY0G23pMOEhtpsNlzQg8lKUc0rs7nahMhXgxmnULeQw8yc3yFSmB5qit1NijKq4suUPyyRp2zWbEEVufu4rmkjWRXZGDZyD5qgK3GaLzk9aEYOCO1WnTHw5T1mM+2Gn3VJcPHH8yM6M15WzlZVyZhFPEcVD5Vg9K1Ne4JSadlSJDuszwIZ0KIccOhP70EYb0gDsMVLmpdnSXnWW1LYijzrSMhHcn/vSjo4PmtcNKvT7jTCQNSWHNlKR0Oe56Cst1K5rriB2E9N+zmmq0WmVrT8zf0CLytq3aQpZCEJUpSjhKUjJJ7AVov05URsUWdLucdq1FSZOrUhY/B3J9KrAuTNbY+xS3oIfj8ASlrhrlSEBC95SBzb9Aep6fGnGDY7dEmqlxoqW3vDDYI5YHp3qe2pbbGl90KcH33CNIUQNzVTcee0N6U49auH3C3HHkclJV5nD1Cew9etWSVKswWq199zctxH+6+0Dh2wvliVKL76DhTTHn0n1PLPpSzxb7ZVuxBE4ZQWQ4gpcfdxqTkfhHf1qoXWVt6UgHdAVy71r4Dxz5D9KLkRDBnR2a86tS3XVOLUclSlEk/OpEOaQsYUc/Gh621NqIUMEdK1BI5bVEjPeFrvsqbKmOsKQl9sEfe6iikQbmki2TFsuA5ykHenWCsLQFp5EZpG2rYeJvek9QXV14P1CS+dcRkOV2rVWNWaFLQThNHlzQZwaXT2o5IGWjQaWnfPaj6ZzXaGlT1rT/eNE6e0iu1leu771laczyUHEasGpUGOuXJRGAxqPmPYVxJHep7NybsUEzi2lct7yxmldR+Y+lT1d4qqzA9P0r6m8Igj3wvYIdngGKw3lKyVOFYyVk9+/al32rtO+BDc98SlgL0iKdipX5h3wO9OtoeXItrMh+OuO46gLU0s5KT2NVf7TWgjiELE0vLWgfYq/2B2Hp+tZy/Ar4m46QjtrMMe37xQVz3pl4Ft0+Zd0vw3lxmY+7zqeo/J6k/5pZP36n2y9TLK/48NzAP32z91Y7Ef3pBCAwJmt1au1Divv7wz7V59zbZbZShbUFZGHAdlr54PbA6UhWGzuzJaW9A1K+7nkTTpxfcRxXKsNstyj4RCnX0HmhWw374/vT9aOHbfCiNtiOlakjdZ55p9rAomIatnbawxjiVFOsc9LpSY5LiRgYFCXve2HSl1BzjdCenzr6GctsaQoqcb1E/Ko0vh63usqT7o0Cob7VAXT40CfPj8YTEZSNLiNjk4HxqCqGQCQPL0VkVbt89nyXGnHYRSF4P2Z5GqumWKfb3FJdbGU/h1DNFRw0BZWVMHJHhLGrOk7GmzhyQUL92cOcjUk/D/9FLjh8ZtA3SMYxjAB9BUm1SFsFKxupkjIz0qTruGIbQaltNqFcfvHpJwN60XzrAsLSFJOQd814onFVuMT0gEEZHmeK3SRQuWnIIomFGoMkeZVdEjYAVIgojIrK2PlUoVlajTN8SoNPHtfpzRqnr9DHGJFXLkJZQMlR5Uf4O4akTLmu83xnR4KtEaMr8Ok7HHYdPXepHCMIBCpj4CBp5qPIDrTJd77BstsEtxQcSvAaS0QS6f+P70nrrRY/sI10mu2qsitfmbz5hkcvXuaorilEZu/zBEmLloLhJdXzz2z1x3+VXCJ8K52JUxTqmoLzJKnFEoKU4336VRsrwBJdEQrLAUQ2XBhRT0z61Wao5xNR0CorY5PccTka5O7kCuquVc0pKlYAJJOAB1pMCaW0gDBh/gFCVX91agNSWk6fTc5q3GNPhjA6VTPDktuz35xU/WyA3pWCk6kkHlj51a1ovNvuDQEOUhxQG45H6GmG7TJ6g/jt+sNsJBANdloBHKg067C3sBYYW6egTtQSNxjKlPKaLUOJvhPjPDJrq8xVhGSUNIwMjI6VTntGjrbeLy2lIIOUuIq02p8l86Xo4CejrawpP7ih/E9sZuVpfZcQCdHkONwa+Q4adddyz5/948RBWr72fMPzV5GXiUCOSxhVbvWyU1Jda8MnQTkjlWiGXGnm0PIKcjb1BpwESu2sDHGxydcJLZUCtvykdcdKIKBx6Uj63kKQ/GK0uA/hO/qKYrNePfU+HJTodTgax9055fClbaG+oTX9M6zWyrTbwR2PrCWcGo0kczXV0lKvMCPiK5u7p2pfE0IIYcQY/5Vg15XSSnb4VlWek1Yrr2kzE9b6Q9+q+InkQ81er1dLf8AwmOkuBRUshlPmKMZ0/AftUCE+2JURu4pdehsueZlJOcZ3SB035ijnCXEsTh+FMxCKp6x9k6Dsr/iewHP1rlwnM8bixiRNiqmvPO58mMoUfx45HH6c6r85IOeZdKvwVcBMKBx7yxuK1WtPDLouKVNRlJGhtHkXq/CAO/Lb61T3uckssPCM74b6tDSgnZauw9au6/WSFeozbE9sqDatSFpOFJ77+vKoLl7ssS3OuNPMGPBOjw28eVQ2AA79sUxZWGPMpdDr2orK1qWJPPoIlf+3lz0QlKea0u/6jux+9MKeGbJZpbV0WPBRHSE+dXk1dF79aM8KXw3+1KlKiLjlK1IOTlKvUH+tKXtVS8Y0NKZSQwVnVH5KUR+L1H710Vqq5EBfr73s+HqH2gZz/ycOPJSHJrDNqZbduSApS1JQFcwNj370Nt/Dd4ak+/W+4KVpQHCVo0hSsZKdOO/ryxXDgMtq4ibCxqBaUN/iKtOcW2YoQ2AnXttXLGxxiJaMm1d2fM2VCauNvZLqSCob4NKEzg2I4p1tUU+KpzUJGrzAduwFO6SWIzaMgjFRTcGlvhB8pzgHoaDu2niPFNw5kHh3h2NZopbQ86pPMJWvUB8M71lxdQApAUd9sUYkvIDORzpcl5cdJqDHmTQcRHd4bTLujuFFOo/dyRqyQKje0i0RbVGtjcdCUrLq9s+bGkZ/wC+tMt34ktvDz5dl+Kp7R9klobqPx6VWV5v0jiS/CY+nQ2PK01nIQnsPXvTFQJ5itzIBtEhRXCh/IGNKwSDRrSi3rekMaUKWnUlWCRqG4GB8iOxHbagym/OvB69KPlAkQwDsFo3NFZtrAyelqF1bp57id3bnFuaW1wwpICQVJUN0nGNI9BWgXsRS7anVMSilWxzgj0Oxo8dlZHI13V0Y+cS26F1DP8Ajv8AtNXxtg15W7m4rKriZonQE5lmw/Z7DiXVuS7I8WE2gHwXBuV+p5aetMC7VEthnXO129tU9bROhOE61dh0GTz5ZNV7K4ju3FghWdHhsqcV9stJx4hHX0A54HM09XhNztfCxYtbi5UtloAvOnz46qHcjpTilMEqJkNUmpVkW5+Txjxj3/WVob/xA7Nlx0PyPGmK0LZ3ylXLCQfunG3woVcYEm1SVxpzCmloIJSTsoehHSiPDV7/AINdTNdYErWkhSlK8wJ6g96jSr0/NvTdyuDSJGFhQZVnTpB5Cl+45MvWDUk4UBcfzLQt96iWzhhiXIjKhoLWGouwJPQDHfnv33qsL3cpF1kPS5SsqVslPRA6AV2vt8fvM3xnBoaRs00DsgfvQ54fYmnx2nmOu1JttOO2ZrZ5y7fOZlIz5DuB1FWJd5i7lZm1oWpnVgpczjBFVeDsoCnDhLiCNPtj9juKELDfJKhzTQ7EyMyw6VeVJrMZbM0Hm0PXu8IlBOCWm/KkfHHOjVwm2lcXwgVLCRhCWmlEg+mBQnh1lu3R/AjQUEIPlUUBR+p3ppi6nRrcaCNI2GOVAwJfMMQJGbmFAQ4FhGApJWMKx6it5baWWi4pWMDOaKTHdOV7dqR+Jbm9NfTb4ZJUsgKI/COtCxkz7dxK446luS5pd28Irwg9wKDWZsGSgK2GDTVx/bkx3ojDYwG28H40qRleE/qB/wAU5WflldYDvzJS9nnPQGjdtV4kFA6p2oC0A685vzUf1ovZlfZuIzyX/b/FctHyx7pz7bsesGy2izNLiQcK1EHv1o26nAIHepl5iMqi2RCgEqecUHCe2P8ANc5rYS65jklRT9KfvX8Nc+REdM5Godl8H/ci/hrK9FZVIy4M9FrbegYeYY4WtAvd5biKkeClI8RStWFEDon1/pVicbw7rMtTcS0JCm3FBD41efSdvp3pU9nFmh3G5rkypCC5FwpqMk4Uo/m+A/rViS58WLJaZkSENuPqKW0rO6yN8CmqV+TmZPq+pYawBOSvjEUj7PYCY8Quy3EuNf6pQ5PDr/4/tSpxjdItwmNogsNojRklppYTgqH7dqPcacTmStVtgL+xQcPLT+M/lHp370hyFZFFCKO0ymu6rfcdhYzVO5513d/lGuDG/Ouzpw3vU5THvILaC45oGM7kZ643xQOUqRb7lrQpSHkHPLHy/wAU9swU2e0puMhvXcJScxGlD+Un/wCQ+vb40uXKyOxo6pDut2S4SpZUNxmu54wJd6WrYu48S0OBeK4t0gJS4oIkoSA4kn9fhTXJvjDUfPiAJ6nNURwTZ5E2e+SFIZLZa8QHSQs4Ix/3rT/bfZ3cHloMi5suIHPxSonHzoDUnORLZNQCMGS7je5FwWWYCFOZ/EDtRLh7h5xs+KpJcfUPMoj+9MFn4ah29ARr8ZY2w2nA+tMLUfS2E6UoT+ROw/zXFoJ7yD6kDt3lYcfcOBMB1/SlxZIKl/lSByH71SKyUuHPWvqni+D7xwzcgBuI6iPTavleYNLyx2NF2hTgQQcuMmbxl+cEds0WsiiXXgN8jbag9vwXMemKY7FBdcYlzjIESI0MKcP+6sckAdd6+K7uJOu34bboUuqklcRlZQcNoJDh5alkgj18gqLPfImyR99OrICeY33rOIEF8xYkaK9r1DYYUpaUJ5ggnPy2oI4+4094jZ77nrTFtgyokdLUzo7jvmFxggEHY1laMEKaQRvkdq8qqtxvOJv9Hn7umfQS1fZfbbV7m5cEPJfuI8i0nYsA9APXvSj7QvNxQ8ozTICQMIx/IP5f7/OmFd/tll4Zbi8NalPPpy6+4nCknrn/AJZ+Qqu3nCtxSlElSjkknO9NIo2gTzvqfVHGps+Ge/HPidQrIrg9yro2diT8aZoPBM+Ra/4vPIiwQEKGRlxxJUBsOgwc5P0ooHgTOIjO3EWLbHfmSAxEYdkOkZ0MoK1fQU0w+D7iibBcu0YNRHV+ZJWCogAqwR05Yq4rTa7fbI/h26K0w3gJ8iBkgdzzNJ16vTdw4kgR21LbjGK4G/ETpLjisHI+AGMdya7iWdWiUMGYxOWlV6vb0t/PgNDWlONiP9tOPQbkdzU3+CP3OSzFaH2rv3lYyG048xPw/rUlpstQ1hLBC1kp17jzgb/HlT9wrbBGge8up+2kjO45Nj7ox686MMKsaIyfaCm+F41vgsRbe1pSykEEnJWepPryo/AYjeGFLZKHMcsGiKEJwG1jzDbV3rq20gcsY+FQzJzVvGMNt6U+tb6frW+AmtVOpTy3Ncn04zY6ZUR2MTs6gpP0r5J4nguW69zIjowppxSa+r7ncWLfEVJlKKG08sbqUegA5k+lUJxfDgzeIn7ze1KjIfVlm3M4LzgHLUeSQetc2ljxPlYKOYmcO2l2e4t5xz3aCzvIlK5IHYd1HoKZWZq7s4xbrDEfS2hZYjJURo0Y8617ZzuST0GOvOO41N4lmNWm2xglCN0RGPK2yPzLV1+J+lPFvYt3BVvW0iUhcojTJmhGQk/kbT1x2+ZrrLs4PecDb+3aTIkCBZ5TS9PvE1toockk76jzOO/9qSOP7bHjzGZsQJQmScPNo2Gv8wHTPWrIsj9nvsRMaLb5zW3kmeGpvxOpIV1+dK3F3CVyYkCU34k2Mk5BCcrB9QOfyoTniO6FN14Xdj9YnMoLbSEnmBWV1UFJWUlJBBwQRgisquJnolYCqAIUmY0YGw6DtQZSVKcOhKlY3OBy+NGJPmGDVm+zOwMMcPOyJMZLrtxyFpWnP2XID4Hn86sVnilCtc+CYk2fhe5WyZHuN7ssh22t/aO+GUuYHQlIJJHUirfuoj3ThyUmMUOMyIqi24ndKhjYih8SLP4fX4UdDs62FJCELGXWB0Tv99P6j1oBYr4lNuuthjBxt5gOCGy6nQtIIzoIPUZ+lMrXnlfEsq61qGBG+yyPFsUZ/G6m0n9Kqq+3IKvsq3LtqnJkZRebUlOksZOcpUeWSf60ZvnHq7PGbtFpiALjNpQp6SCcgJTuEgjuMb0sf+tZbj7z10t0SS5LaQy46yC25pSSQBuR+I9B0on3WxgWUQosC8GF7RxHBmym4lyxFmhxLjkZ7KEvkbEpJ5EjpVmxb1BdSNa/AO2EujAx2B5frVUG0WfjFC4qUvty43mS+oDOD0V+bHLP642oa/wxxZZdSLZcJagD5dLqcEf+K8fpml8fl8w3fmXoH2XNJQ80RkkkLFZ4zKBlTqAM/mFUUm5cYwnWlSWprraDl1LlsI1DHRaW8Gprl0vk5hTEWO7Fdc3ad1IySBnSE8/TlQ7WatgMZHrOooYZzLhkXaE0klUhKvRGVf0oNK4pZCVJjAE//Y8+w+I61VzXC/Flz0+9IujoznLqC2PmFEH9KYIfAN4VC8EykQU5yPCBWsHJOQTpA5noedHZQBnMEDk4xNLjxjFmXIMCZrWk48TGAncZAzjG3yO29CFcFRp0xc43BEeESfGXrLiiegQSNyd888bd6beHeCBb5ZfW2H3itS0lxP2bZVjJGfh8qYJtuVFaL8KL7/OGzYcUEoB7+g+FDFjDgTrIp7xHuUmJwzZkR4ERcRl44aaScSZR6rWrmlP6nIG1T+FuC3Jy2rtxU0lRCR7rbQMNso6ak/HfH1z0n8P8GzE3xd94mkMzZ43ZaRnw2j/fA5D670640kbZUTXMeTO+wmqWUhJJwkAbADYD0FaFtKzvyHY7j4VFvF4hWxkGU4VLWcNsNjLjh7BPM0K/h13v/wBrenVwYB3Rb47mFKHTxFj+gogrzy3EiXxwIJ4rtvD12d8J+dHamoOEuNuJ8QDsoE7j+le0zIt9vt0YMsxWGWQMFGkAfPNe1BqaiexjtXUdXUu1X4lKhAcXpVyNXfw06r+HspGMIaSkbdAKysqAlB076mhRIzlR3Uepqr/a48LVItl1iste9LXpWpQOFgbgHesrKNTw8s27Tzhrh+3cSLlz7q0pxZaSrw0LKUAnA5DfoOtVtBX7wPtABofUkAdgdq9rKd0ztvxmBtA2wrZ334hMmK+409gkLQrB3JBpjt1xm3mFdv4jKdd90gFxohWnzZ64xmsrKUs5vOf7zGgPw41XS4S7fwfYXoshaXFuIC1Z3UNKsg/p9K532U9DucoRVBpIQFJShIASVIGSPpmvKyphRmKMTI0e93BxTbSpC8JW4jUCcnJTufUZOK7R7tcNP+se855lX3QCo4HxwM9aysqZAkMnM3XxPcobqG9aH0qmpZ+2GcJwodCN/Ln5mnhJyrHQoBrKyhOBiFUkzzlXOeosQnn0HzNtqUAeRISTWVlC/NCntFzhiK268/c5BU9NcH85zBKBnGlPQCmdaAAocxjrXlZRLfqkE7QI9wtZisOvw0yXCSrVIUXCPhmsrKyuGxvWS2j0n//Z"
+                         alt="Марина Василевская"
+                         onerror="this.onerror=null; this.parentElement.innerHTML='<div class=\'marina-photo-placeholder\'>Фото недоступно</div>';">
+                    <div style="font-size: 14px; color: #ddd; flex: 1;">
+                        <strong style="color:#ffaa00">Марина Василевская</strong> — бортпроводник авиакомпании "Белавиа", первая участница космического полета из Беларуси.<br>
+                        <span style="color:#ffaa00">23.03.2024 - 06.04.2024</span> — полет на МКС (Союз МС-25).
+                        <div style="margin-top: 10px;">
+                            <button class="btn" id="showFlightBtn" style="padding:8px 14px;font-size:13px;">🚀 Показать полёт</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Детали города -->
+            <div class="card">
+                <h2>🌍 Информация о городе</h2>
+                <div id="cityDetails">
+                    <div class="city-details">
+                        <div class="city-detail-item">
+                            <div class="city-detail-label">Широта</div>
+                            <div class="city-detail-value" id="latValue">55.75°N</div>
+                        </div>
+                        <div class="city-detail-item">
+                            <div class="city-detail-label">Долгота</div>
+                            <div class="city-detail-value" id="lonValue">37.62°E</div>
+                        </div>
+                        <div class="city-detail-item">
+                            <div class="city-detail-label">Часовой пояс</div>
+                            <div class="city-detail-value" id="tzValue">UTC+3</div>
+                        </div>
+                        <div class="city-detail-item">
+                            <div class="city-detail-label">Местное время</div>
+                            <div class="city-detail-value" id="localTime">--:--</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Видимые созвездия -->
+            <div class="card">
+                <h2>🌌 Видимые созвездия</h2>
+                <div class="constellation-count" id="constellationCount">Созвездий видно: 0</div>
+                <div id="constellationsList" class="star-display" style="min-height:60px;">
+                    Здесь появится список созвездий, видимых в выбранное время.
+                </div>
+            </div>
+
+            <!-- Координаты клика -->
+            <div class="card">
+                <h2>📍 Координаты клика</h2>
+                <div id="coordsDisplay" class="coords-display">
+                    Кликните на звезду
+                </div>
+            </div>
+
+            <!-- Информация о звезде -->
+            <div class="card">
+                <h2>⭐ Информация о звезде</h2>
+                <div id="starDisplay" class="star-display">
+                    Здесь появится информация о звезде
+                </div>
+            </div>
+
+            <!-- ИИ-помощник -->
+            <div class="card">
+                <h2>🤖 ИИ-помощник</h2>
+                <div class="ai-controls">
+                    <select id="aiLevel">
+                        <option value="beginner">🌱 Начинающий</option>
+                        <option value="intermediate" selected>📚 Средний</option>
+                        <option value="advanced">🚀 Продвинутый</option>
+                    </select>
+                    <button class="btn" id="aiExplainBtn">Объяснить</button>
+                </div>
+                <div id="aiExplanation" class="ai-explanation">
+                    Кликните на звезду и нажмите "Объяснить"
+                </div>
+            </div>
+
+            <!-- Ссылки на астрономические ресурсы -->
+            <div class="card">
+                <h2>🔭 Полезные ссылки</h2>
+                <div class="astro-links">
+                    <a href="https://www.astrobin.com" target="_blank">🌌 AstroBin - галерея астрофото</a>
+                    <a href="https://in-the-sky.org" target="_blank">📡 In-The-Sky.org - атлас неба</a>
+                    <a href="https://www.heavens-above.com" target="_blank">🛰️ Heavens-Above - спутники и звезды</a>
+                    <a href="https://stellarium.org/ru/" target="_blank">✨ Stellarium - планетарий онлайн</a>
+                    <a href="https://www.astronomy.com" target="_blank">📰 Astronomy Magazine</a>
+                    <a href="https://www.iau.org" target="_blank">🌐 Международный астрономический союз</a>
+                </div>
+            </div>
+
+            <!-- Викторина -->
+            <div class="card">
+                <h2>❓ Проверь знания</h2>
+                <div id="quizQuestion" class="quiz-question">
+                    Нажмите "Новый вопрос"
+                </div>
+                <div class="quiz-input">
+                    <input type="text" id="quizAnswer" placeholder="Введите ответ...">
+                    <button class="btn" id="checkAnswerBtn">Проверить</button>
+                </div>
+                <div class="quiz-buttons">
+                    <button class="btn" id="newQuizBtn">🆕 Новый вопрос</button>
+                    <button class="btn" id="hintBtn">💡 Подсказка</button>
+                </div>
+                <div id="quizResult" class="quiz-result"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer">
+        <p>Динамическая карта звёздного неба — звёзды и созвездия для любого города мира</p>
+    </div>
+
+    <script>
+    /* ============================================================
+       Динамическая карта звёздного неба
+       ============================================================ */
+
+    // ---------- 1. Каталог ярких звёзд и созвездий ----------
+    const STAR_CATALOG = [
+      // Орион
+      { name: "Бетельгейзе", constellation: "Орион", ra: 88.79, dec: 7.41, mag: 0.42, info: "Красный сверхгигант." },
+      { name: "Ригель", constellation: "Орион", ra: 78.63, dec: -8.20, mag: 0.18, info: "Голубой сверхгигант." },
+      { name: "Беллатрикс", constellation: "Орион", ra: 81.28, dec: 6.35, mag: 1.64, info: "Горячая голубая звезда." },
+      { name: "Минтака", constellation: "Орион", ra: 82.82, dec: -0.30, mag: 2.23, info: "Двойная звезда в поясе." },
+      { name: "Альнитак", constellation: "Орион", ra: 85.19, dec: -1.94, mag: 1.74, info: "Голубой сверхгигант в поясе." },
+      { name: "Альнилам", constellation: "Орион", ra: 84.05, dec: -1.20, mag: 1.69, info: "Голубой сверхгигант в поясе." },
+      { name: "Сайф", constellation: "Орион", ra: 86.94, dec: -9.67, mag: 2.07, info: "Оранжевый сверхгигант." },
+      // Большой Пёс
+      { name: "Сириус", constellation: "Большой Пёс", ra: 101.29, dec: -16.72, mag: -1.46, info: "Ярчайшая звезда неба." },
+      { name: "Мирзам", constellation: "Большой Пёс", ra: 95.67, dec: -17.96, mag: 1.83, info: "Белая звезда." },
+      { name: "Везен", constellation: "Большой Пёс", ra: 107.10, dec: -26.39, mag: 1.83, info: "Жёлтый сверхгигант." },
+      // Малый Пёс
+      { name: "Процион", constellation: "Малый Пёс", ra: 114.83, dec: 5.22, mag: 0.34, info: "Яркая двойная звезда." },
+      { name: "Гомейза", constellation: "Малый Пёс", ra: 115.95, dec: 6.00, mag: 2.89, info: "Белая звезда." },
+      // Телец
+      { name: "Альдебаран", constellation: "Телец", ra: 68.98, dec: 16.51, mag: 0.85, info: "Оранжевый гигант." },
+      { name: "Эль-Нат", constellation: "Телец", ra: 81.57, dec: 28.61, mag: 1.65, info: "Голубой гигант." },
+      { name: "Альциона", constellation: "Телец", ra: 56.87, dec: 24.11, mag: 2.87, info: "Плеяды." },
+      { name: "Тейят", constellation: "Телец", ra: 56.20, dec: 24.30, mag: 3.5, info: "Плеяды." },
+      // Возничий
+      { name: "Капелла", constellation: "Возничий", ra: 79.17, dec: 45.99, mag: 0.08, info: "Система из четырёх звёзд." },
+      { name: "Менкалинан", constellation: "Возничий", ra: 89.88, dec: 44.95, mag: 1.90, info: "Двойная звезда." },
+      { name: "Махасим", constellation: "Возничий", ra: 75.49, dec: 41.23, mag: 2.62, info: "Белая звезда." },
+      // Близнецы
+      { name: "Кастор", constellation: "Близнецы", ra: 113.65, dec: 31.89, mag: 1.58, info: "Кратная система." },
+      { name: "Поллукс", constellation: "Близнецы", ra: 116.33, dec: 28.03, mag: 1.14, info: "Оранжевый гигант." },
+      { name: "Альхена", constellation: "Близнецы", ra: 99.43, dec: 16.40, mag: 1.93, info: "Жёлтая звезда." },
+      // Лев
+      { name: "Регул", constellation: "Лев", ra: 152.09, dec: 11.97, mag: 1.35, info: "Голубая звезда." },
+      { name: "Денебола", constellation: "Лев", ra: 177.26, dec: 14.57, mag: 2.13, info: "Белая звезда." },
+      { name: "Альгиеба", constellation: "Лев", ra: 154.99, dec: 19.84, mag: 2.28, info: "Двойная звезда." },
+      // Большая Медведица (ковш)
+      { name: "Дубхе", constellation: "Большая Медведица", ra: 165.93, dec: 61.75, mag: 1.79, info: "Оранжевый гигант." },
+      { name: "Мерак", constellation: "Большая Медведица", ra: 165.46, dec: 56.38, mag: 2.37, info: "Белая звезда." },
+      { name: "Фекда", constellation: "Большая Медведица", ra: 178.46, dec: 53.69, mag: 2.44, info: "Белая звезда." },
+      { name: "Мегрец", constellation: "Большая Медведица", ra: 183.86, dec: 57.03, mag: 3.31, info: "Белая звезда." },
+      { name: "Алиот", constellation: "Большая Медведица", ra: 193.51, dec: 55.96, mag: 1.76, info: "Ярчайшая в ковше." },
+      { name: "Мицар", constellation: "Большая Медведица", ra: 200.98, dec: 54.93, mag: 2.23, info: "Двойная звезда." },
+      { name: "Алькаид", constellation: "Большая Медведица", ra: 206.89, dec: 49.31, mag: 1.86, info: "Голубая звезда." },
+      // Кассиопея
+      { name: "Шедар", constellation: "Кассиопея", ra: 10.13, dec: 56.54, mag: 2.24, info: "Оранжевый гигант." },
+      { name: "Каф", constellation: "Кассиопея", ra: 2.29, dec: 59.15, mag: 2.27, info: "Белая звезда." },
+      { name: "Нави", constellation: "Кассиопея", ra: 14.18, dec: 60.72, mag: 2.15, info: "Переменная." },
+      { name: "Рухбах", constellation: "Кассиопея", ra: 21.45, dec: 60.24, mag: 2.68, info: "Белая звезда." },
+      { name: "Сегин", constellation: "Кассиопея", ra: 28.60, dec: 63.67, mag: 3.35, info: "Белая звезда." },
+      // Лебедь
+      { name: "Денеб", constellation: "Лебедь", ra: 310.36, dec: 45.28, mag: 1.25, info: "Сверхгигант." },
+      { name: "Садр", constellation: "Лебедь", ra: 305.56, dec: 40.26, mag: 2.23, info: "Жёлтый гигант." },
+      { name: "Гиенах", constellation: "Лебедь", ra: 311.55, dec: 33.97, mag: 2.48, info: "Оранжевый гигант." },
+      { name: "Альбирео", constellation: "Лебедь", ra: 292.68, dec: 27.96, mag: 3.05, info: "Красивая двойная." },
+      // Лира
+      { name: "Вега", constellation: "Лира", ra: 279.23, dec: 38.78, mag: 0.03, info: "Яркая звезда." },
+      { name: "Шелиак", constellation: "Лира", ra: 282.52, dec: 33.36, mag: 3.52, info: "Двойная." },
+      { name: "Сулафат", constellation: "Лира", ra: 283.82, dec: 32.69, mag: 4.34, info: "Голубая звезда." },
+      // Орёл
+      { name: "Альтаир", constellation: "Орёл", ra: 297.70, dec: 8.87, mag: 0.76, info: "Белая звезда." },
+      { name: "Таразед", constellation: "Орёл", ra: 297.71, dec: 8.87, mag: 0.76, info: "Двойная." },
+      // Эридан
+      { name: "Ахернар", constellation: "Эридан", ra: 24.43, dec: -57.24, mag: 0.46, info: "Голубая звезда." },
+      { name: "Акамар", constellation: "Эридан", ra: 44.57, dec: -40.30, mag: 2.94, info: "Белая звезда." },
+      // Киль
+      { name: "Канопус", constellation: "Киль", ra: 95.99, dec: -52.70, mag: -0.72, info: "Вторая по яркости." },
+      { name: "Миаплацидус", constellation: "Киль", ra: 137.32, dec: -59.28, mag: 1.67, info: "Двойная." },
+      { name: "Авиор", constellation: "Киль", ra: 125.63, dec: -59.51, mag: 1.86, info: "Голубой гигант." },
+      // Центавр
+      { name: "Альфа Центавра", constellation: "Центавр", ra: 219.90, dec: -60.83, mag: -0.27, info: "Ближайшая система." },
+      { name: "Бета Центавра", constellation: "Центавр", ra: 210.96, dec: -60.37, mag: 0.61, info: "Голубой гигант." },
+      { name: "Хадар", constellation: "Центавр", ra: 210.96, dec: -60.37, mag: 0.61, info: "Двойная." },
+      // Волопас
+      { name: "Арктур", constellation: "Волопас", ra: 213.92, dec: 19.18, mag: -0.05, info: "Оранжевый гигант." },
+      { name: "Иззар", constellation: "Волопас", ra: 221.25, dec: 27.07, mag: 2.37, info: "Оранжевый гигант." },
+      { name: "Сегинус", constellation: "Волопас", ra: 229.25, dec: 17.53, mag: 3.49, info: "Белая звезда." },
+      // Дева
+      { name: "Спика", constellation: "Дева", ra: 201.30, dec: -11.16, mag: 0.98, info: "Голубая звезда." },
+      { name: "Поррима", constellation: "Дева", ra: 190.42, dec: -1.45, mag: 2.74, info: "Белая звезда." },
+      { name: "Виндемиатрикс", constellation: "Дева", ra: 195.54, dec: 10.96, mag: 2.83, info: "Оранжевый гигант." },
+      // Скорпион
+      { name: "Антарес", constellation: "Скорпион", ra: 247.35, dec: -26.43, mag: 1.06, info: "Красный сверхгигант." },
+      { name: "Акраб", constellation: "Скорпион", ra: 241.36, dec: -19.81, mag: 2.62, info: "Двойная." },
+      { name: "Шаула", constellation: "Скорпион", ra: 245.30, dec: -25.59, mag: 2.70, info: "Голубая звезда." },
+      // Малая Медведица
+      { name: "Полярная", constellation: "Малая Медведица", ra: 37.95, dec: 89.26, mag: 1.98, info: "Полярная звезда." },
+      { name: "Кохаб", constellation: "Малая Медведица", ra: 222.68, dec: 74.16, mag: 2.08, info: "Оранжевая звезда." },
+      { name: "Феркад", constellation: "Малая Медведица", ra: 230.18, dec: 71.83, mag: 3.00, info: "Белая звезда." }
+    ];
+
+    // Линии, повторяющие реальные очертания созвездий
+    const CONSTELLATION_LINES = [
+      // Орион: голова, плечи, пояс, ноги
+      ["Беллатрикс","Бетельгейзе"],
+      ["Бетельгейзе","Альнитак"],
+      ["Альнитак","Альнилам"],
+      ["Альнилам","Минтака"],
+      ["Минтака","Беллатрикс"],
+      ["Минтака","Ригель"],
+      ["Альнитак","Сайф"],
+      ["Ригель","Сайф"],
+      // Большой Пёс
+      ["Мирзам","Сириус"],["Сириус","Везен"],
+      // Малый Пёс
+      ["Процион","Гомейза"],
+      // Телец (голова и рога)
+      ["Альдебаран","Эль-Нат"],["Эль-Нат","Альциона"],["Альциона","Тейят"],
+      // Возничий (пятиугольник)
+      ["Капелла","Менкалинан"],["Менкалинан","Махасим"],["Махасим","Капелла"],
+      // Близнецы
+      ["Кастор","Поллукс"],["Поллукс","Альхена"],
+      // Лев (серп)
+      ["Регул","Альгиеба"],["Альгиеба","Денебола"],
+      // Большая Медведица (ковш)
+      ["Дубхе","Мерак"],["Мерак","Фекда"],["Фекда","Мегрец"],
+      ["Мегрец","Алиот"],["Алиот","Мицар"],["Мицар","Алькаид"],
+      // Кассиопея (W)
+      ["Каф","Шедар"],["Шедар","Нави"],["Нави","Рухбах"],["Рухбах","Сегин"],
+      // Лебедь (крест)
+      ["Денеб","Садр"],["Садр","Альбирео"],["Садр","Гиенах"],
+      // Лира
+      ["Вега","Шелиак"],["Шелиак","Сулафат"],["Сулафат","Вега"],
+      // Орёл
+      ["Альтаир","Таразед"],
+      // Эридан
+      ["Ахернар","Акамар"],
+      // Киль
+      ["Канопус","Миаплацидус"],["Миаплацидус","Авиор"],
+      // Центавр
+      ["Альфа Центавра","Бета Центавра"],["Бета Центавра","Хадар"],
+      // Волопас
+      ["Арктур","Иззар"],["Иззар","Сегинус"],
+      // Дева
+      ["Спика","Поррима"],["Поррима","Виндемиатрикс"],
+      // Скорпион
+      ["Антарес","Акраб"],["Акраб","Шаула"],
+      // Малая Медведица
+      ["Полярная","Кохаб"],["Кохаб","Феркад"]
+    ];
+
+    // ---------- 2. Астрономические расчёты ----------
+    function toRad(d) { return d * Math.PI / 180; }
+    function toDeg(r) { return r * 180 / Math.PI; }
+
+    function julianDate(date) {
+      return date.getTime() / 86400000 + 2440587.5;
+    }
+
+    function localSiderealTime(date, lonDeg) {
+      const jd = julianDate(date);
+      const T = (jd - 2451545.0) / 36525.0;
+      let gmst = 280.46061837 + 360.98564736629 * (jd - 2451545.0)
+               + 0.000387933 * T * T - T * T * T / 38710000.0;
+      gmst = ((gmst % 360) + 360) % 360;
+      return (gmst + lonDeg + 360) % 360;
+    }
+
+    function equatorialToHorizontal(raDeg, decDeg, latDeg, lstDeg) {
+      const ha = toRad(lstDeg - raDeg);
+      const dec = toRad(decDeg);
+      const lat = toRad(latDeg);
+
+      const sinAlt = Math.sin(dec) * Math.sin(lat) +
+                     Math.cos(dec) * Math.cos(lat) * Math.cos(ha);
+      const alt = Math.asin(Math.max(-1, Math.min(1, sinAlt)));
+
+      const cosAz = (Math.sin(dec) - Math.sin(alt) * Math.sin(lat)) /
+                    (Math.cos(alt) * Math.cos(lat) + 1e-9);
+      let az = Math.acos(Math.max(-1, Math.min(1, cosAz)));
+      if (Math.sin(ha) > 0) az = 2 * Math.PI - az;
+
+      return { alt: toDeg(alt), az: toDeg(az) };
+    }
+
+    // ---------- 3. Состояние ----------
+    let currentLat = 55.75;
+    let currentLon = 37.62;
+    let currentTz = 3;
+    let currentDate = new Date();
+    let visibleStars = [];
+    let selectedStar = null;
+    let flightAnim = null;
+    let flightProgress = 0;
+
+    const canvas = document.getElementById('starCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // ---------- 4. Отрисовка ----------
+    function project(alt, az, w, h) {
+      const r = (90 - alt) / 90 * Math.min(w, h) * 0.48;
+      const theta = toRad(az - 90);
+      const cx = w / 2;
+      const cy = h / 2;
+      return {
+        x: cx + r * Math.cos(theta),
+        y: cy + r * Math.sin(theta)
+      };
+    }
+
+    function drawSky() {
+      const w = canvas.width;
+      const h = canvas.height;
+
+      ctx.fillStyle = '#000520';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = 'rgba(102,126,234,0.25)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(w/2, h/2, Math.min(w,h)*0.48, 0, Math.PI*2);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(170,204,255,0.7)';
+      ctx.font = '14px Segoe UI';
+      ctx.textAlign = 'center';
+      ctx.fillText('N', w/2, h/2 - Math.min(w,h)*0.48 - 8);
+      ctx.fillText('S', w/2, h/2 + Math.min(w,h)*0.48 + 18);
+      ctx.fillText('E', w/2 + Math.min(w,h)*0.48 + 15, h/2 + 5);
+      ctx.fillText('W', w/2 - Math.min(w,h)*0.48 - 15, h/2 + 5);
+
+      if (!currentDate) return;
+
+      const lst = localSiderealTime(currentDate, currentLon);
+      visibleStars = [];
+
+      STAR_CATALOG.forEach(star => {
+        const { alt, az } = equatorialToHorizontal(star.ra, star.dec, currentLat, lst);
+        if (alt > 5) {
+          const p = project(alt, az, w, h);
+          if (p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h) {
+            visibleStars.push({ ...star, alt, az, x: p.x, y: p.y });
+          }
+        }
+      });
+
+      // Линии созвездий
+      ctx.strokeStyle = 'rgba(120, 160, 255, 0.65)';
+      ctx.lineWidth = 1.4;
+      CONSTELLATION_LINES.forEach(([a, b]) => {
+        const sa = visibleStars.find(s => s.name === a);
+        const sb = visibleStars.find(s => s.name === b);
+        if (sa && sb) {
+          ctx.beginPath();
+          ctx.moveTo(sa.x, sa.y);
+          ctx.lineTo(sb.x, sb.y);
+          ctx.stroke();
+        }
+      });
+
+      // Звёзды: размер и яркость зависят от величины
+      visibleStars.forEach(star => {
+        // mag: -1.46 (Сириус) .. 4.34 (слабые)
+        // Чем меньше mag, тем больше радиус
+        const radius = Math.max(1.0, 6.0 - star.mag * 1.1);
+        const glow = Math.max(4, 18 - star.mag * 2);
+
+        // Свечение
+        const grad = ctx.createRadialGradient(star.x, star.y, 0, star.x, star.y, glow);
+        grad.addColorStop(0, 'rgba(200, 220, 255, 0.9)');
+        grad.addColorStop(0.4, 'rgba(150, 180, 255, 0.35)');
+        grad.addColorStop(1, 'rgba(120, 160, 255, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(star.x, star.y, glow, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Ядро
+        ctx.beginPath();
+        ctx.arc(star.x, star.y, radius, 0, Math.PI * 2);
+        if (star.name === (selectedStar && selectedStar.name)) {
+          ctx.fillStyle = '#ffaa00';
+        } else if (star.mag < 0.5) {
+          ctx.fillStyle = '#ffffff';
+        } else if (star.mag < 1.5) {
+          ctx.fillStyle = '#e8f0ff';
+        } else if (star.mag < 2.5) {
+          ctx.fillStyle = '#c8d8ff';
+        } else {
+          ctx.fillStyle = '#a0b8e0';
+        }
+        ctx.fill();
+
+        // Подпись для ярких звёзд
+        if (star.mag < 1.6) {
+          ctx.fillStyle = 'rgba(200,220,255,0.9)';
+          ctx.font = '11px Segoe UI';
+          ctx.textAlign = 'left';
+          ctx.fillText(star.name, star.x + radius + 4, star.y - radius - 2);
+        }
+      });
+
+      // Подписи созвездий
+      const constellationCenters = {};
+      visibleStars.forEach(s => {
+        if (!constellationCenters[s.constellation]) {
+          constellationCenters[s.constellation] = { x: 0, y: 0, count: 0 };
+        }
+        constellationCenters[s.constellation].x += s.x;
+        constellationCenters[s.constellation].y += s.y;
+        constellationCenters[s.constellation].count++;
+      });
+      Object.entries(constellationCenters).forEach(([c, d]) => {
+        if (d.count >= 2) {
+          const cx = d.x / d.count;
+          const cy = d.y / d.count;
+          ctx.fillStyle = 'rgba(255, 200, 100, 0.85)';
+          ctx.font = 'bold 12px Segoe UI';
+          ctx.textAlign = 'center';
+          ctx.fillText(c, cx, cy - 14);
+        }
+      });
+
+      if (flightProgress > 0) {
+        drawFlightPath(w, h);
+      }
+
+      updateConstellationsList();
+    }
+
+    function updateConstellationsList() {
+      const counts = {};
+      visibleStars.forEach(s => {
+        counts[s.constellation] = (counts[s.constellation] || 0) + 1;
+      });
+      const visibleConstellations = Object.keys(counts).filter(c => counts[c] >= 2);
+
+      const listEl = document.getElementById('constellationsList');
+      const countEl = document.getElementById('constellationCount');
+      if (countEl) {
+        countEl.textContent = `Созвездий видно: ${visibleConstellations.length}`;
+      }
+      if (listEl) {
+        listEl.innerHTML = visibleConstellations.length
+          ? visibleConstellations.map(c => `✨ ${c} (${counts[c]} зв.)`).join('<br>')
+          : 'В данное время яркие звёзды каталога не видны над горизонтом.';
+      }
+    }
+
+    // ---------- 5. Траектория полёта Марины Василевской ----------
+    function drawFlightPath(w, h) {
+      const start = { x: w * 0.15, y: h * 0.85 };
+      const end   = { x: w * 0.85, y: h * 0.2 };
+      const cx = (start.x + end.x) / 2 + (end.y - start.y) * 0.45;
+      const cy = (start.y + end.y) / 2 - (end.x - start.x) * 0.45;
+
+      ctx.strokeStyle = 'rgba(255,170,0,0.85)';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(start.x, start.y);
+      ctx.quadraticCurveTo(cx, cy, end.x, end.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#ffaa00';
+      ctx.beginPath();
+      ctx.arc(start.x, start.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.font = '12px Segoe UI';
+      ctx.textAlign = 'left';
+      ctx.fillText('Байконур', start.x + 10, start.y + 4);
+
+      ctx.fillStyle = '#00e0ff';
+      ctx.beginPath();
+      ctx.arc(end.x, end.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.fillText('МКС', end.x + 10, end.y + 4);
+
+      const t = Math.min(1, Math.max(0, flightProgress));
+      const ix = (1-t)*(1-t)*start.x + 2*(1-t)*t*cx + t*t*end.x;
+      const iy = (1-t)*(1-t)*start.y + 2*(1-t)*t*cy + t*t*end.y;
+
+      ctx.beginPath();
+      ctx.arc(ix, iy, 8, 0, Math.PI * 2);
+      ctx.fillStyle = '#ff5533';
+      ctx.shadowColor = '#ffaa00';
+      ctx.shadowBlur = 15;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = '#ffcc80';
+      ctx.font = 'bold 12px Segoe UI';
+      ctx.textAlign = 'left';
+      ctx.fillText('Союз МС-25', ix + 12, iy - 8);
+    }
+
+    function startFlight() {
+      if (flightAnim) cancelAnimationFrame(flightAnim);
+      flightProgress = 0.001;
+      const startTime = performance.now();
+      const duration = 6000;
+
+      function step(now) {
+        const t = Math.min(1, (now - startTime) / duration);
+        flightProgress = t;
+        drawSky();
+        if (t < 1) {
+          flightAnim = requestAnimationFrame(step);
+        } else {
+          flightAnim = null;
+        }
+      }
+      flightAnim = requestAnimationFrame(step);
+    }
+
+    document.getElementById('showFlightBtn').addEventListener('click', startFlight);
+
+    // ---------- 6. Клик по canvas ----------
+    canvas.addEventListener('click', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const mx = (e.clientX - rect.left) * scaleX;
+      const my = (e.clientY - rect.top) * scaleY;
+
+      let nearest = null;
+      let bestDist = 14;
+      visibleStars.forEach(s => {
+        const d = Math.hypot(s.x - mx, s.y - my);
+        if (d < bestDist) { bestDist = d; nearest = s; }
+      });
+
+      const coordsEl = document.getElementById('coordsDisplay');
+      const starEl = document.getElementById('starDisplay');
+
+      if (nearest) {
+        selectedStar = nearest;
+        coordsEl.innerHTML =
+          `Экран: (${mx.toFixed(0)}, ${my.toFixed(0)})<br>` +
+          `Высота: ${nearest.alt.toFixed(1)}°<br>` +
+          `Азимут: ${nearest.az.toFixed(1)}°`;
+        starEl.innerHTML =
+          `<strong style="color:#ffaa00">${nearest.name}</strong><br>` +
+          `Созвездие: ${nearest.constellation}<br>` +
+          `Видимая величина: ${nearest.mag}<br>` +
+          `RA: ${nearest.ra.toFixed(2)}°, Dec: ${nearest.dec.toFixed(2)}°<br>` +
+          `<span style="color:#aaccff">${nearest.info}</span>`;
+        drawSky();
+      } else {
+        coordsEl.textContent = `Экран: (${mx.toFixed(0)}, ${my.toFixed(0)}) — звезда не найдена`;
+      }
+    });
+
+    // ---------- 7. Управление городом/временем ----------
+    function updateCityInfo() {
+      const sel = document.getElementById('citySelect');
+      const opt = sel.options[sel.selectedIndex];
+      currentLat = parseFloat(opt.dataset.lat);
+      currentLon = parseFloat(opt.dataset.lon);
+      currentTz = parseFloat(opt.dataset.tz);
+
+      document.getElementById('cityCoords').textContent =
+        `${Math.abs(currentLat).toFixed(2)}°${currentLat >= 0 ? 'N' : 'S'}, ` +
+        `${Math.abs(currentLon).toFixed(2)}°${currentLon >= 0 ? 'E' : 'W'}`;
+      document.getElementById('cityDisplay').textContent =
+        `🌍 ${opt.text.trim()} | ${Math.abs(currentLat).toFixed(2)}°${currentLat >= 0 ? 'N' : 'S'}, ` +
+        `${Math.abs(currentLon).toFixed(2)}°${currentLon >= 0 ? 'E' : 'W'}`;
+      document.getElementById('latValue').textContent =
+        `${Math.abs(currentLat).toFixed(2)}°${currentLat >= 0 ? 'N' : 'S'}`;
+      document.getElementById('lonValue').textContent =
+        `${Math.abs(currentLon).toFixed(2)}°${currentLon >= 0 ? 'E' : 'W'}`;
+      document.getElementById('tzValue').textContent = `UTC${currentTz >= 0 ? '+' : ''}${currentTz}`;
+    }
+
+    function syncTimeToNow() {
+      const now = new Date();
+      const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+        .toISOString().slice(0, 16);
+      document.getElementById('timeSelect').value = local;
+      currentDate = new Date(local);
+      document.getElementById('localTime').textContent =
+        currentDate.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function updateTime() {
+      const val = document.getElementById('timeSelect').value;
+      currentDate = val ? new Date(val) : new Date();
+      document.getElementById('localTime').textContent =
+        currentDate.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      drawSky();
+    }
+
+    document.getElementById('citySelect').addEventListener('change', () => {
+      updateCityInfo();
+      drawSky();
+    });
+
+    document.getElementById('applyCityBtn').addEventListener('click', () => {
+      updateCityInfo();
+      updateTime();
+      drawSky();
+    });
+
+    document.getElementById('nowBtn').addEventListener('click', () => {
+      syncTimeToNow();
+      updateTime();
+    });
+
+    document.getElementById('autoDetectBtn').addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        alert('Геолокация не поддерживается браузером');
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(pos => {
+        currentLat = pos.coords.latitude;
+        currentLon = pos.coords.longitude;
+        currentTz = -Math.round(new Date().getTimezoneOffset() / 60);
+        document.getElementById('cityCoords').textContent =
+          `${Math.abs(currentLat).toFixed(2)}°${currentLat >= 0 ? 'N' : 'S'}, ` +
+          `${Math.abs(currentLon).toFixed(2)}°${currentLon >= 0 ? 'E' : 'W'}`;
+        document.getElementById('cityDisplay').textContent =
+          `📍 Моё местоположение | ${Math.abs(currentLat).toFixed(2)}°${currentLat >= 0 ? 'N' : 'S'}, ` +
+          `${Math.abs(currentLon).toFixed(2)}°${currentLon >= 0 ? 'E' : 'W'}`;
+        document.getElementById('latValue').textContent =
+          `${Math.abs(currentLat).toFixed(2)}°${currentLat >= 0 ? 'N' : 'S'}`;
+        document.getElementById('lonValue').textContent =
+          `${Math.abs(currentLon).toFixed(2)}°${currentLon >= 0 ? 'E' : 'W'}`;
+        document.getElementById('tzValue').textContent = `UTC${currentTz >= 0 ? '+' : ''}${currentTz}`;
+        drawSky();
+      }, () => alert('Не удалось определить местоположение'));
+    });
+
+    document.getElementById('timeSelect').addEventListener('change', updateTime);
+
+    // ---------- 8. ИИ-помощник ----------
+    document.getElementById('aiExplainBtn').addEventListener('click', () => {
+      const level = document.getElementById('aiLevel').value;
+      const box = document.getElementById('aiExplanation');
+      if (!selectedStar) {
+        box.textContent = 'Сначала кликните на звезду на карте.';
+        return;
+      }
+      const s = selectedStar;
+      let text = '';
+      if (level === 'beginner') {
+        text = `${s.name} — яркая звезда в созвездии ${s.constellation}. ` +
+               `Она видна в выбранное время на высоте ${s.alt.toFixed(0)}° над горизонтом.`;
+      } else if (level === 'intermediate') {
+        text = `${s.name} (${s.constellation}). Видимая величина ${s.mag}. ` +
+               `Координаты: RA ${s.ra.toFixed(2)}°, Dec ${s.dec.toFixed(2)}°. ` +
+               `${s.info}`;
+      } else {
+        text = `${s.name} — объект каталога с блеском ${s.mag}m. ` +
+               `Экваториальные координаты: α=${s.ra.toFixed(3)}°, δ=${s.dec.toFixed(3)}°. ` +
+               `В момент наблюдения: высота ${s.alt.toFixed(1)}°, азимут ${s.az.toFixed(1)}°. ` +
+               `${s.info}`;
+      }
+      box.textContent = text;
+    });
+
+    // ---------- 9. Викторина ----------
+    const QUIZ = [
+      { q: 'Какая звезда ярчайшая на ночном небе?', a: ['сириус'] },
+      { q: 'В каком созвездии находится Бетельгейзе?', a: ['орион'] },
+      { q: 'Как называется Полярная звезда по-латыни?', a: ['polaris', 'полярис'] },
+      { q: 'Какая звезда является «сердцем» Скорпиона?', a: ['антанрес', 'антарес'] },
+      { q: 'Сколько звёзд в «ковше» Большой Медведицы?', a: ['7', 'семь'] }
+    ];
+    let currentQuiz = null;
+
+    function newQuiz() {
+      currentQuiz = QUIZ[Math.floor(Math.random() * QUIZ.length)];
+      document.getElementById('quizQuestion').textContent = currentQuiz.q;
+      document.getElementById('quizAnswer').value = '';
+      document.getElementById('quizResult').className = 'quiz-result';
+      document.getElementById('quizResult').textContent = '';
+    }
+
+    document.getElementById('newQuizBtn').addEventListener('click', newQuiz);
+    document.getElementById('hintBtn').addEventListener('click', () => {
+      if (!currentQuiz) return;
+      const hint = currentQuiz.a[0];
+      document.getElementById('quizResult').className = 'quiz-result result-almost';
+      document.getElementById('quizResult').textContent =
+        `Подсказка: ответ начинается на «${hint[0].toUpperCase()}»`;
+    });
+    document.getElementById('checkAnswerBtn').addEventListener('click', () => {
+      if (!currentQuiz) return;
+      const val = document.getElementById('quizAnswer').value.trim().toLowerCase();
+      const res = document.getElementById('quizResult');
+      if (currentQuiz.a.includes(val)) {
+        res.className = 'quiz-result result-correct';
+        res.textContent = '✅ Верно!';
+      } else {
+        res.className = 'quiz-result result-wrong';
+        res.textContent = `❌ Неверно. Правильный ответ: ${currentQuiz.a[0]}`;
+      }
+    });
+
+    // ---------- 10. Инициализация ----------
+    updateCityInfo();
+    syncTimeToNow();
+    updateTime();
+    drawSky();
+    newQuiz();
+    </script>
+</body>
+</html>
